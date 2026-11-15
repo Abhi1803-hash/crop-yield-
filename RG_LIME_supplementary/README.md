@@ -5,9 +5,11 @@ Contents
 - `code/`: all scripts and a Colab notebook that reproduce the paper and this supplement.
 - `supplementary_latex/`: LaTeX source of the supplementary document.
 
-Data (not redistributed; download from the original sources)
+Data (in `data/`, see `data/README.md` for sources)
 - `crop_yield.csv`: Crop Yield in Indian States, Mendeley Data V2, DOI 10.17632/ncw2vbcgnk.2
-- `allcrops.csv`: DES file "Crop Profile: State-wise Area, Production & Yield of All Crops 2021-22 to 2025-26" (rename to allcrops.csv)
+- `allcrops.csv`: DES "Crop Profile: State-wise Area, Production & Yield of All Crops 2021-22 to 2025-26"
+- `ext_train.csv`, `ext_test.csv`: harmonised external-validation sets (output of step 5)
+Before running, copy them next to the scripts: `cd code && cp ../data/*.csv .`
 
 Run order (Python 3.10+; pip install xgboost lime scikit-learn shap pandas matplotlib scipy joblib)
 1. `python experiment.py`            model benchmark (Table III)
