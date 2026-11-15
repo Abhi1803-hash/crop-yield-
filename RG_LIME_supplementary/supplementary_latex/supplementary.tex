@@ -1,0 +1,149 @@
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2.2cm]{geometry}
+\usepackage{mathptmx}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,longtable,caption,enumitem}
+\usepackage{algorithm,algpseudocode}
+\usepackage{float}
+\usepackage[hidelinks]{hyperref}
+\input{glyphtounicode}
+\pdfgentounicode=1
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+\renewcommand{\thealgorithm}{S\arabic{algorithm}}
+\renewcommand{\thesection}{S\arabic{section}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.4em}
+\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Supplementary Material for\\[0.3em]
+``A Reliability-Gated LIME Framework for Crop Yield Prediction in India''}\\[1em]
+Abhishek Singh Tomar, Navpreet Kaur Walia, Jasneet Kaur\\
+Dept.\ of CSE, Chandigarh University, Mohali, India
+\end{center}
+
+\noindent This document gives the details that did not fit in the six-page paper: data processing, the complete feature audit, model and LIME settings, per-crop results, the full threshold sensitivity grid, ablation statistics, and the data harmonization and per-crop results of the external validation. Section, table and figure numbers without the prefix ``S'' refer to the main paper. Every number in Tables~\ref{tab:s_data}--\ref{tab:s_firstrun} is generated directly from the experiment outputs by the script \texttt{make\_supp\_tables.py}.
+
+\tableofcontents
+
+\section{Data and Cleaning}
+The main analysis uses the public \emph{Crop Yield in Indian States} data set, published on Mendeley Data (version 2, DOI \url{10.17632/ncw2vbcgnk.2}), with the columns crop, crop year, season, state, area (ha), production, annual rainfall (mm), fertilizer (kg), pesticide (kg) and yield. Table~\ref{tab:s_data} summarizes the cleaning steps and splits. Crop year $t$ denotes the agricultural year $t$--$(t{+}1)$; for example, 2019 corresponds to 2019--20.
+
+\emph{Agreement with official statistics.} We compared the 2019--20 records with district-level area, production and yield statistics of the Directorate of Economics and Statistics (DES), Ministry of Agriculture and Farmers Welfare, aggregated to state level. For the 142 state--crop--season records available in both sources (22 states, 30 crops), area and production agree within 0.1\% for 134 records, area agrees within 1\% for 141 and production within 1\% for 136.
+
+\section{Feature Audit}
+Table~\ref{tab:s_audit} lists every test run by Stage~1 (Sec.~III-A). Only production fails the leakage test, and only fertilizer and pesticide fail the derivation test, both with respect to year: dividing them by area gives one national value per year. Table~\ref{tab:s_leak} quantifies this and shows what happens when these columns are not removed.
+
+\section{Predictive Models}
+Table~\ref{tab:s_models} lists the model settings and the 5-fold cross-validation results that complement Table~III. Figure~\ref{fig:s_models} shows the test $R^2$ of all four models under both splits, and Figure~\ref{fig:s_predact} the predictions of the temporally validated XGBoost model, which is the model explained in the paper.
+
+\begin{figure}[!htbp]\centering
+\begin{minipage}{0.48\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/fig_models.pdf}
+\caption{Test $R^2$ of each model under random and temporal validation (main data, with rainfall).}\label{fig:s_models}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/fig_pred_actual.pdf}
+\caption{Predicted versus actual log yield for XGBoost on the 2016--2020 temporal test set.}\label{fig:s_predact}
+\end{minipage}
+\end{figure}
+
+\section{RG-LIME Implementation}
+Algorithm~\ref{alg:rglime} summarizes Stages 3--5 for one record. All LIME runs use the tabular explainer of the \texttt{lime} package in regression mode with the categorical features (crop, season, state) declared, 3{,}000 perturbation samples and $K=10$ seeds ($0,\dots,9$).
+
+\begin{algorithm}[!htbp]
+\caption{RG-LIME explanation of one record $x$ of crop $c$}\label{alg:rglime}
+\begin{algorithmic}[1]
+\Require model $f$, training rows $\mathcal{D}$, thresholds $\tau_s=0.8$, $\tau_f=0.25$, seeds $K=10$
+\State $\mathcal{D}_c \gets \{z \in \mathcal{D} : \text{crop}(z)=c\}$ \Comment{crop-conditioned neighborhood}
+\State $(\delta_c,\kappa_c) \gets \arg\max_{\delta\in\{\text{on,off}\},\,\kappa\in\{0.25,0.5,0.75\}} \text{mean LIME fidelity on 10 calibration rows of } c$
+\For{$k=1,\dots,K$}
+  \State fit LIME on $x$ with statistics of $\mathcal{D}_c$, discretization $\delta_c$, kernel width $\kappa_c\sqrt{d}$, seed $k$
+  \State $w^{(k)} \gets$ surrogate weights; $\;F^{(k)} \gets$ kernel-weighted $R^2$ of the surrogate
+\EndFor
+\State $\bar{w} \gets \frac{1}{K}\sum_k w^{(k)}$; $\;\bar{F} \gets \frac{1}{K}\sum_k F^{(k)}$
+\State $J \gets$ mean pairwise Jaccard similarity of the top-3 non-crop features of $w^{(1)},\dots,w^{(K)}$
+\If{$J \ge \tau_s$ \textbf{and} $\bar{F} \ge \tau_f$} \State \Return $\bar{w}$ (accepted) \Else \State \Return $\bar{w}$ flagged as unreliable \EndIf
+\end{algorithmic}
+\end{algorithm}
+
+\emph{Standard LIME baseline.} Identical except that perturbation statistics come from the whole training set and the default settings are used (quartile discretization, kernel width $0.75\sqrt{d}$).
+
+\emph{Deletion test (Stage 5).} The five non-crop features are ranked by $|\bar{w}_j|$. The two highest-ranked (top-2) and the two lowest-ranked (bottom-2) features are replaced jointly by their values in 50 rows drawn at random from a pool, and the mean absolute change of the prediction is recorded; the gap is $\Delta_{\text{top}}-\Delta_{\text{bottom}}$. The pool is either the training rows of the same crop or the whole training set (global pool). The random draws are seeded by the record index, so standard LIME and RG-LIME are evaluated on identical draws.
+
+\emph{TreeSHAP reference.} Interventional TreeSHAP with 200 background rows drawn at random from the training set (global background) or from the training rows of the same crop.
+
+Table~\ref{tab:s_calib} reports the settings chosen by calibration. Calibration uses only training-period rows, never test rows.
+
+\section{Additional Results on the Main Test}
+Table~\ref{tab:s_percrop} gives the per-crop results behind Fig.~3 and Figure~\ref{fig:s_del}, the deletion test summarized in Sec.~V-D. Figure~\ref{fig:s_sens} shows the gate acceptance rate as the thresholds vary, and Table~\ref{tab:s_sens} lists all 35 threshold settings together with the faithfulness gaps of accepted and rejected explanations under both pools; in every setting, accepted explanations have the larger gap under both pools. Table~\ref{tab:s_abltests} gives the paired tests for the ablation of Sec.~V-E, Table~\ref{tab:s_shap} the agreement of every variant with TreeSHAP (Sec.~V-F), and Figure~\ref{fig:s_drivers} and Table~\ref{tab:s_drivers} the driver shares of Sec.~V-G next to those of standard LIME.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.6\linewidth]{figures/fig_sensitivity.pdf}
+\caption{Share of RG-LIME explanations accepted by the gate as a function of the fidelity threshold $\tau_f$ for three stability thresholds $\tau_s$ (main test, 240 explanations).}\label{fig:s_sens}
+\end{figure}
+
+\begin{figure}[!htbp]\centering
+\begin{minipage}{0.48\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/fig_deletion.pdf}
+\caption{Deletion test (Sec.~V-D): mean absolute change in predicted log yield when the top-2 or bottom-2 ranked features are resampled from same-crop training rows.}\label{fig:s_del}
+\end{minipage}\hfill
+\begin{minipage}{0.48\linewidth}\centering
+\includegraphics[width=\linewidth]{figures/fig_drivers_rg.pdf}
+\caption{Share of mean absolute consensus weight per feature, using only explanations accepted by the gate ($n$ per crop in brackets).}\label{fig:s_drivers}
+\end{minipage}
+\end{figure}
+
+\section{Robustness Checks}
+Table~V of the paper is produced by \texttt{robustness.py}, which reuses the crops, calibration rows and test instances of the main experiment. \emph{Sample-size baseline}: standard LIME (default settings, whole-training-set statistics) with 30{,}000 instead of 3{,}000 perturbation samples and $K=10$ seeds. \emph{Random Forest}: 300 trees, test $R^2=0.897$; RG-LIME is recalibrated for this model. \emph{Extended grid}: kernel widths $\{0.05,0.1,0.15,0.25,0.5,0.75\}\sqrt{d}$ with discretization on/off; the selected settings were Rice: off, 0.15, Wheat: on, 0.25, Maize: off, 0.25, Sugarcane: off, 0.25, Groundnut: on, 0.25, Potato: off, 0.25, Cotton: off, 0.15, Gram: off, 0.15.
+
+Table~\ref{tab:s_gatecomp} compares the full gate with single-criterion gates on the 240 RG-LIME explanations. The last column is the share of 10{,}000 random subsets of the same size whose mean gap is at least that of the accepted set.
+
+\begin{table}[!htbp]\centering\small
+\caption{Gate components: acceptance and mean deletion gap of accepted / rejected explanations.}\label{tab:s_gatecomp}
+\begin{tabular}{@{}lcccc@{}}\toprule
+Gate & Acc.\,\% & Gap, same-crop & Gap, global & Random-filter $p$ \\ \midrule
+$J\ge0.8$ and $\bar F\ge0.25$ (RG-LIME) & 35.4 & 0.208 / 0.067 & 0.201 / 0.091 & 0.0000 / 0.0003 \\
+$J\ge0.8$ only & 66.7 & 0.152 / 0.047 & 0.168 / 0.053 & 0.0000 / 0.0000 \\
+$\bar F\ge0.25$ only & 44.2 & 0.182 / 0.066 & 0.166 / 0.101 & 0.0000 / 0.0149 \\
+\bottomrule\end{tabular}\end{table}
+
+\section{External Validation Details}
+The external validation (Sec.~V-I) uses the DES release \emph{Crop profile: State-wise area, production and yield of all crops, 2021-22 to 2025-26}. Because this release reports only the kharif, rabi and summer seasons, has no rainfall and uses different crop names and units, the training data were harmonized as described in Table~\ref{tab:s_cropmap}; the procedure is implemented in \texttt{harmonise.py}. After harmonization the training set has 19{,}144 records (1997--2019) and the external test set 2{,}222 records for 2021--22 to 2024--25 plus 445 for 2025--26, from 30 states and 29 crops. The year 2020--21 is absent from both sources.
+
+Table~\ref{tab:s_extacc} reports the accuracy of all models and Table~\ref{tab:s_extcrop} the within-crop accuracy of XGBoost. The pooled $R^2$ of 0.927 is driven largely by differences between crops; within individual crops the accuracy is lower, and for sugarcane and cotton the within-crop $R^2$ is negative, meaning the model does not rank records within these two crops better than their mean. Their explanations in Table~\ref{tab:s_extlime} should be read with this in mind. Table~\ref{tab:s_extlime} and Figure~\ref{fig:s_ext} give the per-crop explanation results, and Table~\ref{tab:s_firstrun} the first, smaller external run.
+
+\begin{figure}[!htbp]\centering
+\includegraphics[width=0.78\linewidth]{figures/fig_ext_fid_stab.pdf}
+\caption{External validation: median (dot) and interquartile range (line) of local fidelity and stability per crop over all 2021--22 to 2024--25 records. Dashed lines mark the gate thresholds.}\label{fig:s_ext}
+\end{figure}
+
+\section{Reproducibility}
+All experiments ran on a two-core CPU with Python~3.13, xgboost~3.4.1, scikit-learn~1.9.1, lime~0.2.0.1, shap~0.54.1, pandas~3.0.5, numpy~2.5.3 and scipy~1.18.1. One LIME run takes about 0.11\,s (standard) or 0.12\,s (RG-LIME); a gated explanation with $K=10$ seeds takes about 1.2\,s. The scripts and the outputs they produce are:
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}\toprule
+Script & Produces \\ \midrule
+\texttt{experiment.py} & Table III; Tables \ref{tab:s_data}, \ref{tab:s_leak}, \ref{tab:s_models}; Figs.~\ref{fig:s_models}, \ref{fig:s_predact} \\
+\texttt{rg\_lime.py} & RG-LIME implementation (audit, conditioned LIME, gate, deletion test) \\
+\texttt{run\_framework.py} & Table II; Fig.~3; Figs.~\ref{fig:s_del}, \ref{fig:s_sens}, \ref{fig:s_drivers}; Tables \ref{tab:s_audit}, \ref{tab:s_calib}, \ref{tab:s_percrop}, \ref{tab:s_sens}, \ref{tab:s_drivers} \\
+\texttt{ablation.py} & Table IV; global-pool deletion test; Table \ref{tab:s_abltests} \\
+\texttt{shap\_check.py} & Sec.~V-F; Table \ref{tab:s_shap} \\
+\texttt{harmonise.py} & External training and test sets \\
+\texttt{external\_validation.py} & External accuracy; Tables \ref{tab:s_extacc}, \ref{tab:s_firstrun} \\
+\texttt{robustness.py} & Table V (30k-sample baseline, Random Forest, extended grid) \\
+\texttt{stats\_ci.py} & Bootstrap intervals, effect sizes, gate components; Table \ref{tab:s_gatecomp} \\
+\texttt{external\_v2.py} & Table VI; Tables \ref{tab:s_extcrop}, \ref{tab:s_extlime}; Fig.~\ref{fig:s_ext} \\
+\texttt{supp/make\_supp\_tables.py} & All tables of this supplement \\ \bottomrule
+\end{tabular}\end{center}
+
+All random seeds are fixed (42 for models and sampling, 0--9 for LIME), and rerunning the scripts reproduces the reported values. The external data file must be saved as \texttt{allcrops.csv} before running \texttt{harmonise.py}.
+
+\clearpage
+\section{Supplementary Tables}
+\input{tables.tex}
+
+\end{document}

@@ -1,0 +1,282 @@
+\begin{table}[H]\centering\small
+\caption{Data set after cleaning (main analysis).}\label{tab:s_data}
+\begin{tabular}{@{}ll@{}}\toprule
+Item & Value \\ \midrule
+Raw records & 19,689 \\
+Coconut records removed (yield in nuts/ha) & 172 \\
+Zero-yield records removed & 105 \\
+Records used & 19,412 \\
+Crops / states and UTs / seasons & 54 / 30 / 6 \\
+Years & 1997--2020 \\
+Yield median (IQR) & 1.03 (0.60--2.34) \\
+Yield maximum & 989.87 \\
+Temporal split: train 1997--2015 / test 2016--2020 & 15,186 / 4,226 \\
+Random split: train / test (80/20) & 15,529 / 3,883 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Yield is in the units of the source data (t/ha for most crops; bales/ha for cotton, jute and mesta).}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Complete output of the feature audit (Stage 1). Flagged rows are in bold.}\label{tab:s_audit}
+\begin{tabular}{@{}lllc@{}}\toprule
+Column & Test & Statistic & Flagged \\ \midrule
+\textbf{Production} & target leakage (col/Area $\sim$ Yield) & 0.984 & yes \\
+Annual\_Rainfall & target leakage (col/Area $\sim$ Yield) & -2.374 & no \\
+Fertilizer & target leakage (col/Area $\sim$ Yield) & -19.893 & no \\
+Pesticide & target leakage (col/Area $\sim$ Yield) & -0.797 & no \\
+Production & deterministic (col = Area $\times f$(year)) & 7.750 & no \\
+Production & deterministic (col = Area $\times f$(State)) & 7.923 & no \\
+Production & deterministic (col = Area $\times f$(Crop)) & 8.513 & no \\
+Production & deterministic (col = Area $\times f$(Season)) & 11.937 & no \\
+Annual\_Rainfall & deterministic (col = Area $\times f$(year)) & 14.420 & no \\
+Annual\_Rainfall & deterministic (col = Area $\times f$(State)) & 11.771 & no \\
+Annual\_Rainfall & deterministic (col = Area $\times f$(Crop)) & 23.092 & no \\
+Annual\_Rainfall & deterministic (col = Area $\times f$(Season)) & 9.502 & no \\
+\textbf{Fertilizer} & deterministic (col = Area $\times f$(year)) & 4.5e-11 & yes \\
+Fertilizer & deterministic (col = Area $\times f$(State)) & 0.211 & no \\
+Fertilizer & deterministic (col = Area $\times f$(Crop)) & 0.200 & no \\
+Fertilizer & deterministic (col = Area $\times f$(Season)) & 0.204 & no \\
+\textbf{Pesticide} & deterministic (col = Area $\times f$(year)) & 1.8e-16 & yes \\
+Pesticide & deterministic (col = Area $\times f$(State)) & 0.291 & no \\
+Pesticide & deterministic (col = Area $\times f$(Crop)) & 0.294 & no \\
+Pesticide & deterministic (col = Area $\times f$(Season)) & 0.282 & no \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Leakage statistic: $R^2_{\text{leak}}$ (flag if $\ge 0.95$). Derivation statistic: largest within-group coefficient of variation of column/area (flag if $< 10^{-3}$).}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Effect of the audited columns on accuracy and explanations.}\label{tab:s_leak}
+\begin{tabular}{@{}lc@{}}\toprule
+Quantity & Value \\ \midrule
+Max.\ within-year range of fertilizer per ha (kg/ha) & 1.5e-07 \\
+Max.\ within-year range of pesticide per ha (kg/ha) & 1.1e-16 \\
+Corr.\ $\log(1{+}\text{area})$ vs.\ $\log(1{+}\text{fertilizer})$ & 0.998 \\
+Corr.\ $\log(1{+}\text{area})$ vs.\ $\log(1{+}\text{pesticide})$ & 0.994 \\
+XGBoost random-split $R^2$ with production added & 0.976 \\
+XGBoost temporal $R^2$ with fertilizer and pesticide added & 0.902 \\
+Standard LIME mean $|w|$: fertilizer / pesticide / rainfall & 0.064 / 0.047 / 0.026 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize The last row uses 100 random temporal-test records explained with standard LIME.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Model settings and 5-fold cross-validation on the random-split training set.}\label{tab:s_models}
+\begin{tabular}{@{}llc@{}}\toprule
+Model & Settings & CV $R^2$ (mean $\pm$ sd) \\ \midrule
+LR & one-hot categories, standardized numeric inputs & 0.811 $\pm$ 0.012 \\
+DT & min.\ 2 samples per leaf & 0.867 $\pm$ 0.011 \\
+RF & 300 trees & 0.929 $\pm$ 0.003 \\
+XGBoost & 800 trees, lr 0.05, depth 8, row/col.\ subsample 0.8 & 0.936 $\pm$ 0.006 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Tree models use ordinal-encoded categories; random seed 42 throughout.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Per-crop LIME settings chosen by calibration (Stage 3).}\label{tab:s_calib}
+\begin{tabular}{@{}lccccc@{}}\toprule
+Crop & \multicolumn{3}{c}{Main study (calib.\ year 2015)} & \multicolumn{2}{c}{External (calib.\ year 2019)} \\ \cmidrule(lr){2-4}\cmidrule(lr){5-6} & Discretize & Width$/\sqrt{d}$ & Calib.\ fidelity & Discretize & Width$/\sqrt{d}$ \\ \midrule
+Rice & on & 0.25 & 0.178 & on & 0.25 \\
+Wheat & on & 0.25 & 0.316 & off & 0.75 \\
+Maize & off & 0.25 & 0.252 & off & 0.25 \\
+Sugarcane & off & 0.25 & 0.295 & on & 0.25 \\
+Groundnut & on & 0.25 & 0.207 & on & 0.25 \\
+Potato & off & 0.25 & 0.355 & -- & -- \\
+Cotton & off & 0.25 & 0.246 & on & 0.25 \\
+Gram & on & 0.25 & 0.199 & off & 0.25 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Grid: discretization on/off $\times$ kernel width $\{0.25, 0.5, 0.75\}\sqrt{d}$; ten calibration rows per crop from the last training year. Potato is not covered by the external release.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Per-crop results on the main test (30 records per crop; S = standard LIME, RG = RG-LIME).}\label{tab:s_percrop}
+\begin{tabular}{@{}lcccccccc@{}}\toprule
+Crop & \multicolumn{2}{c}{Fidelity (mean)} & \multicolumn{2}{c}{Stability} & \multicolumn{2}{c}{Accepted (\%)} & \multicolumn{2}{c}{Gap, same-crop} \\ \cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9} & S & RG & S & RG & S & RG & S & RG \\ \midrule
+Rice & 0.019 & 0.177 & 0.71 & 0.83 & 0 & 17 & 0.056 & 0.088 \\
+Wheat & 0.016 & 0.290 & 0.68 & 0.86 & 0 & 43 & 0.070 & 0.090 \\
+Maize & 0.016 & 0.279 & 0.69 & 0.92 & 0 & 50 & -0.024 & 0.116 \\
+Sugarcane & 0.349 & 0.290 & 0.82 & 0.92 & 40 & 43 & -0.092 & 0.356 \\
+Groundnut & 0.020 & 0.183 & 0.74 & 0.87 & 0 & 10 & 0.038 & 0.043 \\
+Potato & 0.151 & 0.359 & 0.72 & 0.88 & 0 & 70 & 0.023 & 0.059 \\
+Cotton & 0.020 & 0.207 & 0.74 & 0.85 & 0 & 33 & -0.019 & 0.095 \\
+Gram & 0.022 & 0.173 & 0.67 & 0.80 & 0 & 17 & 0.039 & 0.089 \\
+\textbf{All} & 0.077 & 0.245 & 0.72 & 0.87 & 5.0 & 35.4 & 0.011 & 0.117 \\
+\bottomrule\end{tabular}
+\end{table}
+
+\begingroup\small\setlength{\LTcapwidth}{\linewidth}
+\begin{longtable}{@{}ccccccc@{}}
+\caption{Full threshold sensitivity of the gate on the main test (240 RG-LIME explanations).}\label{tab:s_sens}\\
+\toprule
+$\tau_s$ & $\tau_f$ & Accepted (\%) & \multicolumn{2}{c}{Gap, same-crop (acc./rej.)} & \multicolumn{2}{c}{Gap, global (acc./rej.)} \\ \midrule\endfirsthead
+\toprule $\tau_s$ & $\tau_f$ & Accepted (\%) & \multicolumn{2}{c}{Same-crop} & \multicolumn{2}{c}{Global} \\ \midrule\endhead
+0.6 & 0.10 & 88.8 & 0.131 & 0.005 & 0.143 & 0.026 \\
+0.6 & 0.15 & 72.1 & 0.157 & 0.014 & 0.170 & 0.025 \\
+0.6 & 0.20 & 56.2 & 0.170 & 0.049 & 0.173 & 0.074 \\
+0.6 & 0.25 & 44.2 & 0.182 & 0.066 & 0.166 & 0.101 \\
+0.6 & 0.30 & 28.7 & 0.219 & 0.076 & 0.194 & 0.104 \\
+0.6 & 0.35 & 19.6 & 0.279 & 0.078 & 0.252 & 0.100 \\
+0.6 & 0.40 & 13.3 & 0.305 & 0.088 & 0.282 & 0.106 \\
+0.7 & 0.10 & 79.2 & 0.140 & 0.028 & 0.156 & 0.030 \\
+0.7 & 0.15 & 66.2 & 0.164 & 0.024 & 0.180 & 0.032 \\
+0.7 & 0.20 & 52.1 & 0.180 & 0.048 & 0.186 & 0.068 \\
+0.7 & 0.25 & 40.8 & 0.194 & 0.064 & 0.179 & 0.096 \\
+0.7 & 0.30 & 27.1 & 0.232 & 0.074 & 0.202 & 0.103 \\
+0.7 & 0.35 & 18.8 & 0.292 & 0.077 & 0.261 & 0.100 \\
+0.7 & 0.40 & 12.9 & 0.320 & 0.087 & 0.294 & 0.105 \\
+0.8 & 0.10 & 63.3 & 0.159 & 0.044 & 0.176 & 0.050 \\
+0.8 & 0.15 & 57.1 & 0.174 & 0.041 & 0.191 & 0.049 \\
+0.8 & 0.20 & 45.4 & 0.192 & 0.055 & 0.199 & 0.072 \\
+0.8 & 0.25 & 35.4 & 0.208 & 0.067 & 0.201 & 0.091 \\
+0.8 & 0.30 & 24.6 & 0.247 & 0.075 & 0.220 & 0.100 \\
+0.8 & 0.35 & 17.9 & 0.296 & 0.078 & 0.265 & 0.100 \\
+0.8 & 0.40 & 12.5 & 0.328 & 0.087 & 0.305 & 0.105 \\
+0.9 & 0.10 & 57.1 & 0.162 & 0.057 & 0.173 & 0.072 \\
+0.9 & 0.15 & 52.9 & 0.173 & 0.054 & 0.185 & 0.067 \\
+0.9 & 0.20 & 42.1 & 0.195 & 0.060 & 0.201 & 0.078 \\
+0.9 & 0.25 & 32.5 & 0.213 & 0.071 & 0.201 & 0.095 \\
+0.9 & 0.30 & 22.9 & 0.256 & 0.076 & 0.221 & 0.103 \\
+0.9 & 0.35 & 17.1 & 0.302 & 0.079 & 0.263 & 0.102 \\
+0.9 & 0.40 & 12.1 & 0.337 & 0.087 & 0.307 & 0.105 \\
+1.0 & 0.10 & 42.5 & 0.188 & 0.065 & 0.203 & 0.076 \\
+1.0 & 0.15 & 40.4 & 0.196 & 0.064 & 0.212 & 0.074 \\
+1.0 & 0.20 & 34.6 & 0.209 & 0.069 & 0.224 & 0.080 \\
+1.0 & 0.25 & 25.4 & 0.235 & 0.077 & 0.230 & 0.096 \\
+1.0 & 0.30 & 17.5 & 0.290 & 0.080 & 0.255 & 0.103 \\
+1.0 & 0.35 & 12.9 & 0.340 & 0.084 & 0.306 & 0.104 \\
+1.0 & 0.40 & 9.2 & 0.377 & 0.091 & 0.350 & 0.108 \\
+\bottomrule
+\end{longtable}\endgroup
+
+\begin{table}[H]\centering\small
+\caption{Paired Wilcoxon tests for the ablation (240 instances).}\label{tab:s_abltests}
+\begin{tabular}{@{}lcccc@{}}\toprule
+Comparison & Metric & Mean (V4) & Mean (other) & $p$ \\ \midrule
+V4 vs.\ V1 & Fidelity & 0.245 & 0.077 & 1.2e-31 \\
+V4 vs.\ V1 & Gap, same-crop & 0.117 & 0.011 & 1.6e-08 \\
+V4 vs.\ V1 & Gap, global & 0.130 & 0.036 & 2.0e-10 \\
+V4 vs.\ V0 & Gap, global & 0.130 & 0.050 & 4.0e-08 \\
+V4 vs.\ V1 & $\rho$ with same-crop TreeSHAP & 0.457 & 0.269 & 1.6e-08 \\
+V4 vs.\ V1 & $\rho$ with global TreeSHAP & 0.376 & 0.530 & 1.3e-05 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize V0: standard LIME, one seed; V1: standard LIME, 10-seed consensus; V4: full RG-LIME.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Spearman agreement with interventional TreeSHAP for every ablation variant.}\label{tab:s_shap}
+\begin{tabular}{@{}lcc@{}}\toprule
+Variant & Global background & Same-crop background \\ \midrule
+V0 LIME, 1 seed & 0.500 & 0.300 \\
+V1 + consensus & 0.530 & 0.269 \\
+V2 + calibration & 0.485 & 0.283 \\
+V3 + conditioning & 0.465 & 0.488 \\
+V4 RG-LIME & 0.376 & 0.457 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Gate check (same-crop background): accepted 0.478 vs.\ rejected 0.446, one-sided Mann--Whitney $p = 0.22$.}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Share of mean absolute attribution (\%) per driver: accepted RG-LIME explanations versus all standard LIME explanations.}\label{tab:s_drivers}
+\begin{tabular}{@{}llccccc@{}}\toprule
+Crop & Method & Season & State & Year & Area & Rainfall \\ \midrule
+Rice & RG-LIME (acc.) & 27.2 & 42.5 & 21.2 & 4.6 & 4.5 \\
+ & Standard LIME & 25.0 & 21.6 & 24.1 & 23.2 & 6.1 \\
+Wheat & RG-LIME (acc.) & 4.7 & 27.7 & 18.8 & 36.5 & 12.3 \\
+ & Standard LIME & 19.8 & 24.0 & 25.6 & 24.7 & 5.9 \\
+Maize & RG-LIME (acc.) & 17.9 & 33.9 & 2.3 & 36.9 & 9.0 \\
+ & Standard LIME & 26.2 & 21.6 & 28.7 & 17.5 & 6.1 \\
+Sugarcane & RG-LIME (acc.) & 18.6 & 36.3 & 1.4 & 37.8 & 5.9 \\
+ & Standard LIME & 38.1 & 15.5 & 21.4 & 20.3 & 4.7 \\
+Groundnut & RG-LIME (acc.) & 17.5 & 51.0 & 19.3 & 9.0 & 3.3 \\
+ & Standard LIME & 27.5 & 24.5 & 25.2 & 17.6 & 5.3 \\
+Potato & RG-LIME (acc.) & 33.0 & 25.5 & 3.5 & 6.5 & 31.6 \\
+ & Standard LIME & 27.2 & 22.8 & 27.6 & 17.5 & 5.0 \\
+Cotton & RG-LIME (acc.) & 24.8 & 32.7 & 3.5 & 32.4 & 6.6 \\
+ & Standard LIME & 28.5 & 20.7 & 24.4 & 21.4 & 5.0 \\
+Gram & RG-LIME (acc.) & 4.4 & 42.3 & 28.5 & 19.2 & 5.5 \\
+ & Standard LIME & 20.6 & 20.5 & 30.1 & 22.6 & 6.3 \\
+\bottomrule\end{tabular}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Crop names in the DES 2021--22 to 2025--26 release and in the training data.}\label{tab:s_cropmap}
+\begin{tabular}{@{}llll@{}}\toprule
+DES name & Training name & DES name & Training name \\ \midrule
+Bajra & Bajra & Ragi & Ragi \\
+Barley & Barley & Rapeseed \& Mustard & Rapeseed \&Mustard \\
+Castorseed & Castor seed & Rice & Rice \\
+Cotton & Cotton(lint) & Safflower & Safflower \\
+Gram & Gram & Sannhemp & Sannhamp \\
+Groundnut & Groundnut & Sesamum & Sesamum \\
+Guarseed & Guar seed & Small Millets & Small millets \\
+Jowar & Jowar & Soybean & Soyabean \\
+Jute & Jute & Sugarcane & Sugarcane \\
+Lentil & Masoor & Sunflower & Sunflower \\
+Linseed & Linseed & Tobacco & Tobacco \\
+Maize & Maize & Tur & Arhar/Tur \\
+Mesta & Mesta & Urad & Urad \\
+Moong & Moong(Green Gram) & Wheat & Wheat \\
+Nigerseed & Niger seed &  &  \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Units: DES yields (kg/ha) are divided by 1000 for all crops except cotton (divided by 170, bales of 170 kg) and jute and mesta (divided by 180, bales of 180 kg), matching the training data. Seasons: autumn and whole year $\rightarrow$ kharif; winter $\rightarrow$ kharif for rice and rabi otherwise; rabi and summer unchanged. Only states present in the training data are kept.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{External accuracy (training 1997--2019, 19,144 records; no rainfall).}\label{tab:s_extacc}
+\begin{tabular}{@{}lcccccc@{}}\toprule
+Model & \multicolumn{3}{c}{2021--22 to 2024--25 ($n=2,222$)} & \multicolumn{3}{c}{2025--26 ($n=445$)} \\ \cmidrule(lr){2-4}\cmidrule(lr){5-7} & $R^2$ & RMSE & MAE & $R^2$ & RMSE & MAE \\ \midrule
+LR & 0.910 & 0.242 & 1.59 & 0.910 & 0.245 & 1.65 \\
+DT & 0.881 & 0.278 & 1.29 & 0.898 & 0.262 & 0.98 \\
+RF & 0.922 & 0.225 & 0.96 & 0.915 & 0.238 & 1.09 \\
+XGBoost & 0.927 & 0.217 & 0.96 & 0.917 & 0.236 & 1.16 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize RMSE on log yield; MAE in the original units. XGBoost $R^2$ by year: 2021--22: 0.931, 2022--23: 0.932, 2023--24: 0.929, 2024--25: 0.916.}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{External within-crop $R^2$ of XGBoost for the 22 crops with at least 40 records (2021--22 to 2024--25).}\label{tab:s_extcrop}
+\begin{tabular}{@{}lcc@{\hspace{1.5em}}lcc@{}}\toprule
+Crop & $n$ & $R^2$ & Crop & $n$ & $R^2$ \\ \midrule
+Rice & 215 & 0.638 & Wheat & 80 & 0.904 \\
+Maize & 195 & 0.743 & Gram & 78 & 0.607 \\
+Moong & 148 & 0.382 & Bajra & 77 & 0.657 \\
+Urad & 142 & 0.513 & Small millets & 71 & 0.395 \\
+Sesamum & 127 & 0.533 & Soyabean & 66 & 0.348 \\
+Groundnut & 125 & 0.590 & Cotton & 59 & -0.183 \\
+Rapeseed \& Mustard & 96 & 0.834 & Ragi & 58 & 0.820 \\
+Sugarcane & 95 & -0.146 & Masoor & 46 & 0.749 \\
+Jowar & 86 & 0.346 & Linseed & 42 & 0.226 \\
+Arhar/Tur & 84 & 0.332 & Castor seed & 41 & 0.685 \\
+Sunflower & 82 & 0.326 & Tobacco & 40 & 0.457 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Within-crop $R^2$ removes between-crop variance and is therefore lower than the pooled value (median 0.52; 12 of 22 crops above 0.5).}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{External explanation results per crop (all 847 records; S = standard LIME, RG = RG-LIME).}\label{tab:s_extlime}
+\begin{tabular}{@{}lcccccccccc@{}}\toprule
+Crop & $n$ & \multicolumn{2}{c}{Fid.\ (median)} & \multicolumn{2}{c}{Stability} & Acc.\ (\%) & \multicolumn{2}{c}{Gap, same-crop} & \multicolumn{2}{c}{Gap, global} \\ \cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){8-9}\cmidrule(lr){10-11} & & S & RG & S & RG & RG & S & RG & S & RG \\ \midrule
+Rice & 215 & 0.014 & 0.242 & 0.71 & 0.90 & 36 & 0.021 & 0.054 & 0.045 & 0.047 \\
+Wheat & 80 & 0.013 & 0.398 & 0.80 & 0.91 & 65 & 0.159 & 0.217 & 0.128 & 0.178 \\
+Maize & 195 & 0.013 & 0.290 & 0.70 & 0.94 & 63 & 0.064 & 0.037 & 0.072 & 0.030 \\
+Sugarcane & 95 & 0.347 & 0.099 & 0.75 & 0.84 & 28 & 0.199 & 0.432 & 0.268 & 0.501 \\
+Groundnut & 125 & 0.011 & 0.227 & 0.70 & 0.96 & 43 & 0.003 & 0.042 & 0.014 & 0.045 \\
+Cotton & 59 & 0.015 & 0.212 & 0.71 & 0.87 & 37 & 0.152 & 0.161 & 0.158 & 0.157 \\
+Gram & 78 & 0.016 & 0.151 & 0.77 & 0.89 & 22 & 0.009 & 0.045 & 0.005 & 0.047 \\
+\textbf{All} & 847 & 0.014 & 0.255 & 0.73 & 0.91 & 43.8 & 0.069 & 0.113 & 0.084 & 0.114 \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize Paired Wilcoxon $p$ (RG vs.\ S): fidelity 3.6e-98, stability 7.1e-117, same-crop gap 9.7e-09, global gap 6.2e-06. Gate: accepted vs.\ rejected same-crop gap 0.125 vs.\ 0.103 (one-sided Mann--Whitney $p$ = 5.7e-05); global gap 0.124 vs.\ 0.105 ($p$ = 7.2e-04). Share of records where RG-LIME's gap exceeds standard LIME's: 44\%.}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{First external run on 20 random records per crop (140 explanations), reported for transparency.}\label{tab:s_firstrun}
+\begin{tabular}{@{}lccc@{}}\toprule
+Metric & Standard LIME & RG-LIME & Wilcoxon $p$ \\ \midrule
+Fidelity (median) & 0.014 & 0.242 & 1.7e-19 \\
+Stability (mean) & 0.72 & 0.89 & 3.6e-20 \\
+Gap, same-crop & 0.095 & 0.140 & 0.087 \\
+Gap, global & 0.105 & 0.137 & 0.292 \\
+Gap acc./rej., same-crop & -- & 0.145 / 0.137 & -- \\
+Gap acc./rej., global & -- & 0.111 / 0.150 & -- \\
+\bottomrule\end{tabular}
+\par\smallskip\parbox{0.92\linewidth}{\footnotesize This run was too small to resolve the faithfulness comparisons, so the complete set of 847 records was explained (Table~\ref{tab:s_extlime}).}
+\end{table}
